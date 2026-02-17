@@ -1,0 +1,293 @@
+# Eggs — Feature Development Workflow
+# plan -> setup -> implement (loop, verify-each) -> test + review (parallel) -> pr
+id: feature-dev
+name: Feature Development
+version: 1
+
+polling:
+  timeout_seconds: 120
+
+agents:
+  - id: planner
+    name: Planner
+    role: analysis
+    description: Decomposes tasks into ordered user stories.
+    workspace:
+      base_dir: agents/planner
+      files:
+        AGENTS.md: agents/planner/AGENTS.md
+
+  - id: setup
+    name: Setup
+    role: coding
+    description: Creates feature branch and establishes build/test baseline.
+    workspace:
+      base_dir: agents/setup
+      files:
+        AGENTS.md: agents/setup/AGENTS.md
+
+  - id: developer
+    name: Developer
+    role: coding
+    description: Implements features story-by-story with tests.
+    workspace:
+      base_dir: agents/developer
+      files:
+        AGENTS.md: agents/developer/AGENTS.md
+
+  - id: verifier
+    name: Verifier
+    role: verification
+    description: Independently verifies each story. Cannot write files.
+    workspace:
+      base_dir: agents/verifier
+      files:
+        AGENTS.md: agents/verifier/AGENTS.md
+
+  - id: tester
+    name: Tester
+    role: testing
+    description: Integration and E2E testing after all stories complete.
+    workspace:
+      base_dir: agents/tester
+      files:
+        AGENTS.md: agents/tester/AGENTS.md
+
+  - id: reviewer
+    name: Reviewer
+    role: verification
+    description: Reviews the PR for quality, correctness, and conventions.
+    workspace:
+      base_dir: agents/reviewer
+      files:
+        AGENTS.md: agents/reviewer/AGENTS.md
+
+steps:
+  - id: plan
+    agent: planner
+    input: |
+      Decompose the following task into ordered user stories for autonomous execution.
+
+      TASK:
+      {{task}}
+
+      Instructions:
+      1. Explore the codebase to understand the stack, conventions, and patterns
+      2. Break the task into small user stories (max 20)
+      3. Order by dependency: schema/DB first, backend, frontend, integration
+      4. Each story must fit in one developer session (one context window)
+      5. Every acceptance criterion must be mechanically verifiable
+      6. Always include "Typecheck passes" as the last criterion in every story
+      7. Every story MUST include test criteria — "Tests for [feature] pass"
+
+      Reply with:
+      STATUS: done
+      REPO: /path/to/repo
+      BRANCH: feature-branch-name
+      STORIES_JSON: [ ... array of story objects ... ]
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: setup
+    agent: setup
+    depends_on: [plan]
+    input: |
+      Prepare the development environment for this feature.
+
+      TASK: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+
+      Instructions:
+      1. cd into the repo
+      2. Create the feature branch (git checkout -b {{BRANCH}})
+      3. Read package.json, CI config, test config to understand the build/test setup
+      4. Run the build to establish a baseline
+      5. Run the tests to establish a baseline
+      6. Report what you found
+
+      Reply with:
+      STATUS: done
+      BUILD_CMD: <build command>
+      TEST_CMD: <test command>
+      BASELINE: <baseline status>
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: implement
+    agent: developer
+    depends_on: [setup]
+    type: loop
+    loop:
+      over: stories
+      completion: all_done
+      fresh_session: true
+      verify_each: true
+      verify_step: verify
+    input: |
+      Implement the following user story. You are working on ONE story in a fresh session.
+
+      TASK (overall): {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      BUILD_CMD: {{BUILD_CMD}}
+      TEST_CMD: {{TEST_CMD}}
+
+      CURRENT STORY:
+      {{current_story}}
+
+      VERIFY FEEDBACK (if retrying):
+      {{verify_feedback}}
+
+      Instructions:
+      1. Read progress-{{run_id}}.txt if it exists
+      2. Pull latest on the branch
+      3. Implement this story only
+      4. Write tests for this story's functionality
+      5. Run build and tests to confirm they pass
+      6. Commit with message: feat: <story title>
+      7. Append to progress-{{run_id}}.txt
+
+      Reply with:
+      STATUS: done
+      CHANGES: what you implemented
+      TESTS: what tests you wrote
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: verify
+    agent: verifier
+    input: |
+      Verify the developer's work on this story.
+
+      TASK (overall): {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      CHANGES: {{CHANGES}}
+      TEST_CMD: {{TEST_CMD}}
+
+      CURRENT STORY:
+      {{current_story}}
+
+      Check:
+      1. Code exists (not just TODOs or placeholders)
+      2. Each acceptance criterion for the story is met
+      3. Tests were written for this story's functionality
+      4. Tests pass (run {{TEST_CMD}})
+      5. Typecheck passes
+      6. No obvious incomplete work
+
+      Reply with:
+      STATUS: done
+      VERIFIED: what was confirmed
+
+      Or if incomplete:
+      STATUS: retry
+      ISSUES:
+      - What's missing or incomplete
+    expects: "STATUS: done"
+    on_fail:
+      retry_step: implement
+      max_retries: 2
+      on_exhausted:
+        escalate_to: human
+
+  - id: test
+    agent: tester
+    depends_on: [implement]
+    input: |
+      Integration and E2E testing of the implementation.
+
+      TASK: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      BUILD_CMD: {{BUILD_CMD}}
+      TEST_CMD: {{TEST_CMD}}
+
+      Instructions:
+      1. Run the full test suite ({{TEST_CMD}}) to confirm everything passes together
+      2. Look for integration issues between stories
+      3. Check cross-cutting concerns: error handling, edge cases
+      4. Verify the overall feature works as a cohesive whole
+
+      Reply with:
+      STATUS: done
+      RESULTS: what you tested and the outcomes
+
+      Or if issues found:
+      STATUS: retry
+      FAILURES:
+      - Specific test failures or bugs found
+    expects: "STATUS: done"
+    on_fail:
+      retry_step: implement
+      max_retries: 2
+      on_exhausted:
+        escalate_to: human
+
+  - id: review
+    agent: reviewer
+    depends_on: [implement]
+    input: |
+      Review the implementation for code quality, correctness, and conventions.
+
+      TASK: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      CHANGES: {{CHANGES}}
+
+      Review for:
+      - Code quality and clarity
+      - Potential bugs or issues
+      - Test coverage
+      - Follows project conventions
+
+      Use: gh pr diff, git diff main..{{BRANCH}}
+
+      Reply with:
+      STATUS: done
+      DECISION: approved
+
+      Or if changes needed:
+      STATUS: retry
+      DECISION: changes_requested
+      FEEDBACK:
+      - What needs to change
+    expects: "STATUS: done"
+    on_fail:
+      retry_step: implement
+      max_retries: 3
+      on_exhausted:
+        escalate_to: human
+
+  - id: pr
+    agent: developer
+    depends_on: [test, review]
+    input: |
+      Create a pull request for your changes.
+
+      TASK: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      CHANGES: {{CHANGES}}
+      RESULTS: {{RESULTS}}
+
+      Create a PR with:
+      - Clear title summarizing the change
+      - Description explaining what and why
+      - Reference to what was tested
+
+      Use: gh pr create
+
+      Reply with:
+      STATUS: done
+      PR: URL to the pull request
+    expects: "STATUS: done"
+    on_fail:
+      escalate_to: human

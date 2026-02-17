@@ -1,0 +1,276 @@
+# Eggs — Bug Fix Workflow
+# triage -> investigate -> setup -> fix (verify-each) -> test -> pr
+id: bug-fix
+name: Bug Triage and Fix
+version: 1
+
+polling:
+  timeout_seconds: 120
+
+agents:
+  - id: triager
+    name: Triager
+    role: analysis
+    description: Analyzes bug reports, reproduces issues, classifies severity.
+    workspace:
+      base_dir: agents/triager
+      files:
+        AGENTS.md: agents/triager/AGENTS.md
+
+  - id: investigator
+    name: Investigator
+    role: analysis
+    description: Traces bugs to root cause and proposes fix approach.
+    workspace:
+      base_dir: agents/investigator
+      files:
+        AGENTS.md: agents/investigator/AGENTS.md
+
+  - id: setup
+    name: Setup
+    role: coding
+    description: Creates bugfix branch and establishes baseline.
+    workspace:
+      base_dir: agents/setup
+      files:
+        AGENTS.md: agents/setup/AGENTS.md
+
+  - id: fixer
+    name: Fixer
+    role: coding
+    description: Implements the fix and writes regression tests.
+    workspace:
+      base_dir: agents/fixer
+      files:
+        AGENTS.md: agents/fixer/AGENTS.md
+
+  - id: verifier
+    name: Verifier
+    role: verification
+    description: Verifies the fix and regression test correctness.
+    workspace:
+      base_dir: agents/verifier
+      files:
+        AGENTS.md: agents/verifier/AGENTS.md
+
+  - id: pr-agent
+    name: PR Creator
+    role: pr
+    description: Creates a pull request with bug fix details.
+    workspace:
+      base_dir: agents/pr
+      files:
+        AGENTS.md: agents/pr/AGENTS.md
+
+steps:
+  - id: triage
+    agent: triager
+    input: |
+      Triage the following bug report. Explore the codebase, reproduce the issue, and classify severity.
+
+      BUG REPORT:
+      {{task}}
+
+      Instructions:
+      1. Read the bug report carefully
+      2. Explore the codebase to find the affected area
+      3. Attempt to reproduce: run tests, check for failing cases
+      4. Classify severity (critical/high/medium/low)
+
+      Reply with:
+      STATUS: done
+      REPO: /path/to/repo
+      BRANCH: bugfix-branch-name
+      SEVERITY: critical|high|medium|low
+      AFFECTED_AREA: what files/modules are affected
+      REPRODUCTION: how to reproduce the bug
+      PROBLEM_STATEMENT: clear description of what's wrong
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: investigate
+    agent: investigator
+    depends_on: [triage]
+    input: |
+      Investigate the root cause of this bug.
+
+      BUG REPORT: {{task}}
+      REPO: {{REPO}}
+      SEVERITY: {{SEVERITY}}
+      AFFECTED_AREA: {{AFFECTED_AREA}}
+      REPRODUCTION: {{REPRODUCTION}}
+      PROBLEM_STATEMENT: {{PROBLEM_STATEMENT}}
+
+      Instructions:
+      1. Read the code in the affected area
+      2. Trace the bug to its root cause
+      3. Document exactly what's wrong and why
+      4. Propose a fix approach
+
+      Reply with:
+      STATUS: done
+      ROOT_CAUSE: detailed explanation of the root cause
+      FIX_APPROACH: what needs to change and where
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: setup
+    agent: setup
+    depends_on: [investigate]
+    input: |
+      Prepare the environment for the bugfix.
+
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+
+      Instructions:
+      1. cd into the repo
+      2. Create the bugfix branch (git checkout -b {{BRANCH}} from main)
+      3. Read build/test config to understand setup
+      4. Run the build and tests to establish a baseline
+
+      Reply with:
+      STATUS: done
+      BUILD_CMD: <build command>
+      TEST_CMD: <test command>
+      BASELINE: <baseline status>
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: fix
+    agent: fixer
+    depends_on: [setup]
+    verify_each: verify
+    input: |
+      Implement the bug fix.
+
+      BUG REPORT: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      BUILD_CMD: {{BUILD_CMD}}
+      TEST_CMD: {{TEST_CMD}}
+      AFFECTED_AREA: {{AFFECTED_AREA}}
+      ROOT_CAUSE: {{ROOT_CAUSE}}
+      FIX_APPROACH: {{FIX_APPROACH}}
+      PROBLEM_STATEMENT: {{PROBLEM_STATEMENT}}
+
+      VERIFY FEEDBACK (if retrying):
+      {{verify_feedback}}
+
+      Instructions:
+      1. cd into the repo, checkout the branch
+      2. Implement the fix based on the root cause and fix approach
+      3. Write a regression test that would have caught this bug
+      4. Run {{BUILD_CMD}} to verify the build passes
+      5. Run {{TEST_CMD}} to verify all tests pass
+      6. Commit: fix: brief description of the fix
+
+      Reply with:
+      STATUS: done
+      CHANGES: what was changed
+      REGRESSION_TEST: what test was added
+    expects: "STATUS: done"
+    max_retries: 2
+    on_fail:
+      escalate_to: human
+
+  - id: verify
+    agent: verifier
+    input: |
+      Verify the bug fix is correct and complete.
+
+      BUG REPORT: {{task}}
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      TEST_CMD: {{TEST_CMD}}
+      CHANGES: {{CHANGES}}
+      REGRESSION_TEST: {{REGRESSION_TEST}}
+      ROOT_CAUSE: {{ROOT_CAUSE}}
+      PROBLEM_STATEMENT: {{PROBLEM_STATEMENT}}
+
+      Instructions:
+      1. Run the full test suite with {{TEST_CMD}}
+      2. Confirm the regression test exists and tests the right thing
+      3. Review the fix to confirm it addresses the root cause
+      4. Check for unintended side effects
+      5. Verify the regression test would fail without the fix
+
+      Bug-fix specific checks:
+      - The regression test MUST test the specific bug scenario
+      - The fix should be minimal and targeted — not a refactor disguised as a bugfix
+      - Check that the fix addresses the ROOT CAUSE, not just a symptom
+
+      Reply with:
+      STATUS: done
+      VERIFIED: what was confirmed
+
+      Or if issues found:
+      STATUS: retry
+      ISSUES:
+      - What's wrong or incomplete
+    expects: "STATUS: done"
+    on_fail:
+      retry_step: fix
+      max_retries: 3
+      on_exhausted:
+        escalate_to: human
+
+  - id: test
+    agent: fixer
+    depends_on: [fix]
+    input: |
+      Final integration testing after the fix.
+
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      BUILD_CMD: {{BUILD_CMD}}
+      TEST_CMD: {{TEST_CMD}}
+      CHANGES: {{CHANGES}}
+
+      Instructions:
+      1. Run the full test suite — all tests must pass
+      2. Run the build — must succeed
+      3. Quick smoke test: does the app still work?
+      4. Verify no regressions from the fix
+
+      Reply with:
+      STATUS: done
+      RESULTS: test outcomes
+    expects: "STATUS: done"
+    on_fail:
+      retry_step: fix
+      max_retries: 2
+      on_exhausted:
+        escalate_to: human
+
+  - id: pr
+    agent: pr-agent
+    depends_on: [test]
+    input: |
+      Create a pull request for the bug fix.
+
+      REPO: {{REPO}}
+      BRANCH: {{BRANCH}}
+      PROBLEM_STATEMENT: {{PROBLEM_STATEMENT}}
+      SEVERITY: {{SEVERITY}}
+      ROOT_CAUSE: {{ROOT_CAUSE}}
+      CHANGES: {{CHANGES}}
+      REGRESSION_TEST: {{REGRESSION_TEST}}
+      VERIFIED: {{VERIFIED}}
+
+      PR title format: fix: brief description of what was fixed
+
+      Use: gh pr create
+
+      Reply with:
+      STATUS: done
+      PR: URL to the pull request
+    expects: "STATUS: done"
+    on_fail:
+      escalate_to: human
