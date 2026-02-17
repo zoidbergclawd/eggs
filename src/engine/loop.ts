@@ -168,8 +168,8 @@ export function checkLoopContinuation(stepRowId: string): void {
   const now = new Date().toISOString();
 
   const step = db
-    .prepare("SELECT run_id FROM steps WHERE id = ?")
-    .get(stepRowId) as { run_id: string };
+    .prepare("SELECT run_id, loop_config FROM steps WHERE id = ?")
+    .get(stepRowId) as { run_id: string; loop_config: string | null };
 
   const pending = db
     .prepare(
@@ -185,6 +185,26 @@ export function checkLoopContinuation(stepRowId: string): void {
     db.prepare(
       "UPDATE steps SET status = 'done', updated_at = ? WHERE id = ?"
     ).run(now, stepRowId);
+
+    // If loop has a verify target and there were no stories at all,
+    // mark the verify step as done (nothing to verify).
+    if (step.loop_config) {
+      const config = JSON.parse(step.loop_config);
+      if (config.verifyStep) {
+        const totalStories = db
+          .prepare(
+            "SELECT COUNT(*) as cnt FROM stories WHERE run_id = ?"
+          )
+          .get(step.run_id) as { cnt: number };
+
+        if (totalStories.cnt === 0) {
+          db.prepare(
+            "UPDATE steps SET status = 'done', updated_at = ? WHERE run_id = ? AND step_id = ?"
+          ).run(now, step.run_id, config.verifyStep);
+        }
+      }
+    }
+
     advancePipeline(step.run_id);
   }
 }

@@ -29,6 +29,7 @@ export function advancePipeline(runId: string): void {
     step_id: string;
     depends_on: string | null;
     status: string;
+    loop_config: string | null;
   }>;
 
   // Build a map of step_id -> status for dependency lookups
@@ -37,9 +38,24 @@ export function advancePipeline(runId: string): void {
     stepStatusMap.set(step.step_id, step.status);
   }
 
+  // Build set of verify target step IDs — these are activated by
+  // the loop (completeLoopStory), not by pipeline dependency resolution.
+  const verifyTargets = new Set<string>();
+  for (const step of steps) {
+    if (step.loop_config) {
+      try {
+        const config = JSON.parse(step.loop_config);
+        if (config.verifyStep) verifyTargets.add(config.verifyStep);
+      } catch { /* ignore malformed */ }
+    }
+  }
+
   // Find waiting steps whose deps are all done, promote to pending
   for (const step of steps) {
     if (step.status !== "waiting") continue;
+
+    // Skip verify targets — they are activated by the loop, not by deps
+    if (verifyTargets.has(step.step_id)) continue;
 
     if (!step.depends_on) {
       // No deps but waiting -- promote (shouldn't normally happen, but be safe)

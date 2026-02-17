@@ -509,5 +509,29 @@ describe("Engine: run + pipeline", () => {
       // Should not throw
       advancePipeline("nonexistent-run-id");
     });
+
+    it("does not promote verify targets when their loop step is not done", () => {
+      const runId = createRun(verifyYaml, "test task");
+      const steps = getRunSteps(runId);
+
+      const implement = steps.find((s) => s.step_id === "implement")!;
+      const verify = steps.find((s) => s.step_id === "verify")!;
+
+      // verify starts as waiting (verify target)
+      assert.equal(verify.status, "waiting");
+      // implement starts as pending (no deps)
+      assert.equal(implement.status, "pending");
+
+      // Advance pipeline — should NOT promote verify
+      advancePipeline(runId);
+
+      const updated = getRunSteps(runId);
+      const updatedVerify = updated.find((s) => s.step_id === "verify")!;
+      assert.equal(
+        updatedVerify.status,
+        "waiting",
+        "verify target should stay waiting until activated by loop"
+      );
+    });
   });
 });

@@ -641,4 +641,92 @@ describe("checkLoopContinuation", () => {
       .get("step-2") as { status: string };
     assert.equal(dependent.status, "pending");
   });
+
+  it("marks verify target as done when loop completes with 0 stories", () => {
+    const db = resetDb();
+    insertRun(db, "run-1");
+    // Loop step with a verify step configured
+    insertStep(db, {
+      id: "loop-step",
+      runId: "run-1",
+      stepId: "implement",
+      agentId: "dev",
+      loopConfig: JSON.stringify({
+        over: "stories",
+        completion: "all_done",
+        verifyStep: "verify",
+      }),
+    });
+    // Verify step — waiting as a verify target
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO steps (id, run_id, step_id, agent_id, depends_on, input_template, expects, status, type, loop_config, max_retries, abandoned_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 2, 0, ?, ?)`
+    ).run(
+      "verify-step",
+      "run-1",
+      "verify",
+      "verifier",
+      "input",
+      "output",
+      "waiting",
+      "single",
+      now,
+      now
+    );
+    // NO stories at all — loop has nothing to do
+
+    checkLoopContinuation("loop-step");
+
+    // Loop should be done
+    const loop = db
+      .prepare("SELECT status FROM steps WHERE id = ?")
+      .get("loop-step") as { status: string };
+    assert.equal(loop.status, "done");
+
+    // Verify target should be done (nothing to verify)
+    const verify = db
+      .prepare("SELECT status FROM steps WHERE id = ?")
+      .get("verify-step") as { status: string };
+    assert.equal(verify.status, "done");
+  });
+
+  it("run completes when loop with verify target finishes with 0 stories", () => {
+    const db = resetDb();
+    insertRun(db, "run-1");
+    // Plan step — already done
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO steps (id, run_id, step_id, agent_id, depends_on, input_template, expects, status, type, loop_config, max_retries, abandoned_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 2, 0, ?, ?)`
+    ).run("plan-step", "run-1", "plan", "planner", "input", "output", "done", "single", now, now);
+
+    // Loop step with verify
+    insertStep(db, {
+      id: "loop-step",
+      runId: "run-1",
+      stepId: "implement",
+      agentId: "dev",
+      loopConfig: JSON.stringify({
+        over: "stories",
+        completion: "all_done",
+        verifyStep: "verify",
+      }),
+    });
+    // Verify target — waiting
+    db.prepare(
+      `INSERT INTO steps (id, run_id, step_id, agent_id, depends_on, input_template, expects, status, type, loop_config, max_retries, abandoned_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 2, 0, ?, ?)`
+    ).run("verify-step", "run-1", "verify", "verifier", "input", "output", "waiting", "single", now, now);
+
+    // NO stories
+
+    checkLoopContinuation("loop-step");
+
+    // Run should be completed (all steps done)
+    const run = db
+      .prepare("SELECT status FROM runs WHERE id = ?")
+      .get("run-1") as { status: string };
+    assert.equal(run.status, "completed");
+  });
 });
