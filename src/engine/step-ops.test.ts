@@ -507,4 +507,47 @@ describe("failStep", () => {
       { message: "Step not found: nonexistent-id" },
     );
   });
+
+  it("handles undefined error gracefully (Bug 7: SQLite bind error)", () => {
+    insertRun("run-1");
+    insertStep({
+      id: "s1",
+      runId: "run-1",
+      stepId: "step-1",
+      agentId: "agent-a",
+      status: "running",
+      maxRetries: 1,
+    });
+
+    // Callers might pass undefined when catching non-Error exceptions
+    // This must not throw a SQLite bind error
+    failStep("s1", undefined as unknown as string);
+
+    const step = getStep("s1");
+    assert.equal(step.status, "failed");
+    // Should store a fallback string, not crash
+    assert.equal(typeof step.output, "string");
+  });
+});
+
+// ── completeStep: defensive guards ──────────────────────────────────
+
+describe("completeStep defensive guards", () => {
+  it("handles undefined output gracefully", () => {
+    insertRun("run-1");
+    insertStep({
+      id: "s1",
+      runId: "run-1",
+      stepId: "step-1",
+      agentId: "agent-a",
+      status: "running",
+    });
+
+    // Callers might pass undefined output
+    completeStep("s1", undefined as unknown as string);
+
+    const step = getStep("s1");
+    assert.equal(step.status, "done");
+    assert.equal(typeof step.output, "string");
+  });
 });

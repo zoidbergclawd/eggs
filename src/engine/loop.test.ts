@@ -360,6 +360,34 @@ describe("completeLoopStory", () => {
       .get("step-1") as { status: string };
     assert.equal(step.status, "pending");
   });
+
+  it("handles undefined output gracefully", () => {
+    const db = resetDb();
+    insertRun(db, "run-1");
+    insertStep(db, {
+      id: "step-1",
+      runId: "run-1",
+      stepId: "implement",
+      agentId: "dev",
+    });
+    insertStory(db, {
+      id: "story-1",
+      runId: "run-1",
+      storyIndex: 0,
+      storyId: "s1",
+      title: "Story",
+      status: "running",
+    });
+
+    // Should not throw SQLite bind error
+    completeLoopStory("step-1", "story-1", undefined as unknown as string);
+
+    const story = db
+      .prepare("SELECT status, output FROM stories WHERE id = ?")
+      .get("story-1") as { status: string; output: string };
+    assert.equal(story.status, "done");
+    assert.equal(typeof story.output, "string");
+  });
 });
 
 describe("handleVerifyResult", () => {

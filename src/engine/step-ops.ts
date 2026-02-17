@@ -162,6 +162,7 @@ export function claimStep(agentId: string): ClaimResult | null {
  * and advances the pipeline.
  */
 export function completeStep(stepRowId: string, output: string): void {
+  const safeOutput = output ?? "";
   const db = getDb();
   const now = new Date().toISOString();
 
@@ -175,7 +176,7 @@ export function completeStep(stepRowId: string, output: string): void {
   if (!step) throw new Error(`Step not found: ${stepRowId}`);
 
   // 2. Parse KEY: VALUE pairs from output
-  const parsed = parseOutputKeyValues(output);
+  const parsed = parseOutputKeyValues(safeOutput);
 
   // 3. Merge parsed values into run context
   const run = db
@@ -196,7 +197,7 @@ export function completeStep(stepRowId: string, output: string): void {
   // 4. Check for STORIES_JSON and insert stories
   if ("STORIES_JSON" in parsed) {
     try {
-      const stories = parseStoriesJson(output);
+      const stories = parseStoriesJson(safeOutput);
       const insertStory = db.prepare(
         `INSERT INTO stories (id, run_id, story_index, story_id, title, description, acceptance_criteria, status, retry_count, max_retries, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, 2, ?, ?)`
@@ -224,7 +225,7 @@ export function completeStep(stepRowId: string, output: string): void {
   // 5. Mark step as done
   db.prepare(
     "UPDATE steps SET status = 'done', output = ?, updated_at = ? WHERE id = ?"
-  ).run(output, now, step.id);
+  ).run(safeOutput, now, step.id);
 
   // 6. Advance pipeline
   advancePipeline(step.run_id);
@@ -237,6 +238,7 @@ export function completeStep(stepRowId: string, output: string): void {
  * Otherwise marks the step as failed and advances the pipeline.
  */
 export function failStep(stepRowId: string, error: string): void {
+  const safeError = error ?? "(no error message)";
   const db = getDb();
   const now = new Date().toISOString();
 
@@ -266,7 +268,7 @@ export function failStep(stepRowId: string, error: string): void {
     // 4. Retries exhausted: mark as failed
     db.prepare(
       "UPDATE steps SET status = 'failed', retry_count = ?, output = ?, updated_at = ? WHERE id = ?"
-    ).run(newRetryCount, error, now, step.id);
+    ).run(newRetryCount, safeError, now, step.id);
   }
 
   // 5. Advance pipeline

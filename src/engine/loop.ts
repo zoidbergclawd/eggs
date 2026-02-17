@@ -67,12 +67,13 @@ export function completeLoopStory(
   storyId: string,
   output: string
 ): void {
+  const safeOutput = output ?? "";
   const db = getDb();
   const now = new Date().toISOString();
 
   db.prepare(
     "UPDATE stories SET status = 'done', output = ?, updated_at = ? WHERE id = ?"
-  ).run(output, now, storyId);
+  ).run(safeOutput, now, storyId);
 
   // Check if this step has a verify step configured in loop_config
   const step = db

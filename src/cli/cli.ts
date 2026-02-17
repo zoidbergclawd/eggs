@@ -15,7 +15,7 @@ try {
 import { createRun, getRun, getRunSteps, cancelRun } from "../engine/run.js";
 import { advancePipeline } from "../engine/pipeline.js";
 import { peekStep, claimStep, completeStep, failStep } from "../engine/step-ops.js";
-import { claimLoopStory, completeLoopStory } from "../engine/loop.js";
+import { claimLoopStory, completeLoopStory, handleVerifyResult } from "../engine/loop.js";
 import { getDb } from "../db.js";
 import {
   loadContract,
@@ -42,6 +42,10 @@ function printUsage() {
       "  eggs step claim <agent-id>         Claim pending step",
       '  eggs step complete <step-id>       Complete step (pipe output via stdin)',
       '  eggs step fail <step-id> "<error>" Fail step with retry logic',
+      "",
+      "  eggs loop claim <step-id>          Claim next story for a loop step",
+      "  eggs loop complete <step-id> <story-id>  Complete a loop story (pipe output via stdin)",
+      "  eggs loop verify <verify-id> <loop-id> <done|retry> [feedback]  Report verify result",
       "",
       "  eggs init [--path <dir>]           Create eggs.json in current repo",
       "  eggs tier [<file>...]              Compute risk tier for files",
@@ -211,6 +215,69 @@ async function cmdStep(args: string[]) {
   }
 }
 
+// ── Loop Operations ─────────────────────────────────────────────────
+
+async function cmdLoop(args: string[]) {
+  const sub = args[1];
+  if (!sub) {
+    console.error("Usage: eggs loop <claim|complete|verify> ...");
+    process.exit(1);
+  }
+
+  switch (sub) {
+    case "claim": {
+      const stepRowId = args[2];
+      if (!stepRowId) {
+        console.error("Usage: eggs loop claim <step-row-id>");
+        process.exit(1);
+      }
+      const result = claimLoopStory(stepRowId);
+      if (!result) {
+        console.log(JSON.stringify({ status: "NO_STORIES" }));
+      } else {
+        console.log(JSON.stringify(result));
+      }
+      break;
+    }
+    case "complete": {
+      const stepRowId = args[2];
+      const storyId = args[3];
+      if (!stepRowId || !storyId) {
+        console.error("Usage: eggs loop complete <step-row-id> <story-id> (pipe output via stdin)");
+        process.exit(1);
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) {
+        chunks.push(chunk as Buffer);
+      }
+      const output = Buffer.concat(chunks).toString("utf-8");
+      completeLoopStory(stepRowId, storyId, output);
+      console.log(`Story ${storyId} completed.`);
+      break;
+    }
+    case "verify": {
+      const verifyStepRowId = args[2];
+      const loopStepRowId = args[3];
+      const status = args[4] as "done" | "retry";
+      const feedback = args[5];
+      if (!verifyStepRowId || !loopStepRowId || !status) {
+        console.error("Usage: eggs loop verify <verify-step-id> <loop-step-id> <done|retry> [feedback]");
+        process.exit(1);
+      }
+      if (status !== "done" && status !== "retry") {
+        console.error("Status must be 'done' or 'retry'");
+        process.exit(1);
+      }
+      handleVerifyResult(verifyStepRowId, loopStepRowId, status, feedback);
+      console.log(`Verify result: ${status}`);
+      break;
+    }
+    default:
+      console.error(`Unknown loop command: ${sub}`);
+      process.exit(1);
+  }
+}
+
 // ── Enforcement ─────────────────────────────────────────────────────
 
 function cmdInit(args: string[]) {
@@ -324,6 +391,9 @@ async function main() {
       break;
     case "step":
       await cmdStep(args);
+      break;
+    case "loop":
+      await cmdLoop(args);
       break;
     case "init":
       cmdInit(args);
