@@ -186,22 +186,14 @@ export function checkLoopContinuation(stepRowId: string): void {
       "UPDATE steps SET status = 'done', updated_at = ? WHERE id = ?"
     ).run(now, stepRowId);
 
-    // If loop has a verify target and there were no stories at all,
-    // mark the verify step as done (nothing to verify).
+    // If loop has a verify target, mark the verify step as done.
+    // The loop is complete — no more stories to verify.
     if (step.loop_config) {
       const config = JSON.parse(step.loop_config);
       if (config.verifyStep) {
-        const totalStories = db
-          .prepare(
-            "SELECT COUNT(*) as cnt FROM stories WHERE run_id = ?"
-          )
-          .get(step.run_id) as { cnt: number };
-
-        if (totalStories.cnt === 0) {
-          db.prepare(
-            "UPDATE steps SET status = 'done', updated_at = ? WHERE run_id = ? AND step_id = ?"
-          ).run(now, step.run_id, config.verifyStep);
-        }
+        db.prepare(
+          "UPDATE steps SET status = 'done', updated_at = ? WHERE run_id = ? AND step_id = ?"
+        ).run(now, step.run_id, config.verifyStep);
       }
     }
 
