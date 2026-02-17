@@ -11,6 +11,7 @@ agents:
   - id: scanner
     name: Scanner
     role: scanning
+    model: claude-sonnet-4-6
     description: Comprehensive security vulnerability scanning.
     workspace:
       base_dir: agents/scanner
@@ -20,6 +21,7 @@ agents:
   - id: prioritizer
     name: Prioritizer
     role: analysis
+    model: claude-sonnet-4-6
     description: Deduplicates, ranks, and groups findings into a fix plan.
     workspace:
       base_dir: agents/prioritizer
@@ -29,6 +31,7 @@ agents:
   - id: setup
     name: Setup
     role: coding
+    model: claude-sonnet-4-6
     description: Creates security branch and establishes baseline.
     workspace:
       base_dir: agents/setup
@@ -38,6 +41,7 @@ agents:
   - id: fixer
     name: Fixer
     role: coding
+    model: claude-sonnet-4-6
     description: Implements security fixes one at a time with regression tests.
     workspace:
       base_dir: agents/fixer
@@ -47,6 +51,7 @@ agents:
   - id: verifier
     name: Verifier
     role: verification
+    model: claude-sonnet-4-6
     description: Verifies each fix is correct and the vulnerability is patched.
     workspace:
       base_dir: agents/verifier
@@ -56,6 +61,7 @@ agents:
   - id: tester
     name: Tester
     role: testing
+    model: claude-sonnet-4-6
     description: Final integration testing and audit re-run after all fixes.
     workspace:
       base_dir: agents/tester
@@ -65,6 +71,7 @@ agents:
   - id: pr-agent
     name: PR Creator
     role: pr
+    model: claude-sonnet-4-6
     description: Creates a pull request summarizing the security audit and fixes.
     workspace:
       base_dir: agents/pr

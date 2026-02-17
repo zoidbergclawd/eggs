@@ -11,6 +11,7 @@ agents:
   - id: triager
     name: Triager
     role: analysis
+    model: claude-sonnet-4-6
     description: Analyzes bug reports, reproduces issues, classifies severity.
     workspace:
       base_dir: agents/triager
@@ -20,6 +21,7 @@ agents:
   - id: investigator
     name: Investigator
     role: analysis
+    model: claude-sonnet-4-6
     description: Traces bugs to root cause and proposes fix approach.
     workspace:
       base_dir: agents/investigator
@@ -29,6 +31,7 @@ agents:
   - id: setup
     name: Setup
     role: coding
+    model: claude-sonnet-4-6
     description: Creates bugfix branch and establishes baseline.
     workspace:
       base_dir: agents/setup
@@ -38,6 +41,7 @@ agents:
   - id: fixer
     name: Fixer
     role: coding
+    model: claude-sonnet-4-6
     description: Implements the fix and writes regression tests.
     workspace:
       base_dir: agents/fixer
@@ -47,6 +51,7 @@ agents:
   - id: verifier
     name: Verifier
     role: verification
+    model: claude-sonnet-4-6
     description: Verifies the fix and regression test correctness.
     workspace:
       base_dir: agents/verifier
@@ -56,6 +61,7 @@ agents:
   - id: pr-agent
     name: PR Creator
     role: pr
+    model: claude-sonnet-4-6
     description: Creates a pull request with bug fix details.
     workspace:
       base_dir: agents/pr

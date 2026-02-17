@@ -11,6 +11,7 @@ agents:
   - id: planner
     name: Planner
     role: analysis
+    model: claude-sonnet-4-6
     description: Decomposes tasks into ordered user stories.
     workspace:
       base_dir: agents/planner
@@ -20,6 +21,7 @@ agents:
   - id: setup
     name: Setup
     role: coding
+    model: claude-sonnet-4-6
     description: Creates feature branch and establishes build/test baseline.
     workspace:
       base_dir: agents/setup
@@ -29,6 +31,7 @@ agents:
   - id: developer
     name: Developer
     role: coding
+    model: claude-sonnet-4-6
     description: Implements features story-by-story with tests.
     workspace:
       base_dir: agents/developer
@@ -38,6 +41,7 @@ agents:
   - id: verifier
     name: Verifier
     role: verification
+    model: claude-sonnet-4-6
     description: Independently verifies each story. Cannot write files.
     workspace:
       base_dir: agents/verifier
@@ -47,6 +51,7 @@ agents:
   - id: tester
     name: Tester
     role: testing
+    model: claude-sonnet-4-6
     description: Integration and E2E testing after all stories complete.
     workspace:
       base_dir: agents/tester
@@ -56,6 +61,7 @@ agents:
   - id: reviewer
     name: Reviewer
     role: verification
+    model: claude-sonnet-4-6
     description: Reviews the PR for quality, correctness, and conventions.
     workspace:
       base_dir: agents/reviewer
